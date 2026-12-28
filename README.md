@@ -1,11 +1,11 @@
 # Oslo Tech Pty Ltd — Official Corporate Website
 
-Official corporate website and regulatory compliance portal for **Oslo Tech Pty Ltd** (`ACN 641 506 087` | `ABN 18 641 506 087`), hosted via GitHub Pages at [https://oslo-tech.com](https://oslo-tech.com).
+Official corporate website and regulatory compliance portal for **Oslo Tech Pty Ltd** (`ACN 641 506 087` | `ABN 18 641 506 087`), hosted via Cloudflare Pages at [https://oslo-tech.com](https://oslo-tech.com).
 
 ## Architecture
 
 - Pure static HTML5 and CSS3 with zero build steps and zero third-party tracking scripts.
-- Served directly from the `main` branch root (`/`) on GitHub Pages with `.nojekyll` and `CNAME` (`oslo-tech.com`).
+- Deployed directly from the `main` branch root (`/`) on Cloudflare Pages with Cloudflare-managed DNS and automatic HTTPS/TLS.
 
 ## Pages
 

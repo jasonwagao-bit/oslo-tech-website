@@ -4,9 +4,11 @@
 
 ## 1. 部署架构与域名
 
-- 托管方式：GitHub Pages 静态托管，直接从 `main` 分支根目录（`/`）发布。
-- 官方主域名：`https://oslo-tech.com`（由根目录 `CNAME` 文件绑定）。
-- 构建要求：纯静态 HTML 与 CSS，零构建步骤，保留根目录 `.nojekyll` 空文件。
+- 代码仓库：GitHub 公开仓库 `jasonwagao-bit/oslo-tech-website`（`main` 分支）。
+- 托管方式：Cloudflare Pages 静态托管，连接 `main` 分支根目录（`/`）自动发布。
+- DNS 与 TLS 证书：由 Cloudflare 托管（自动签发并续期 HTTPS 证书，强制跳转 HTTPS）。
+- 官方主域名：`https://oslo-tech.com`（同时绑定 `https://www.oslo-tech.com`）。
+- 构建要求：纯静态 HTML 与 CSS，零构建步骤。
 - 仓库页面结构：
   - `index.html`：官方首页（服务能力、公司治理信息、联系方式）。
   - `privacy/index.html`：隐私政策（`/privacy/`，遵循澳大利亚 *Privacy Act 1988 (Cth)* 与 Google Play 政策）。
