@@ -194,13 +194,13 @@ A single authoritative definition table in the `Company` section using horizonta
 Used on `/privacy/`, `/data-deletion/`, and `/terms/` for key deadlines or contact instructions. Soft Linen (`#f3f1ea`) fill, full `1px solid #dfddd4` border, `4px` corner radius, `1.25rem 1.5rem` padding.
 
 ### Obsidian Architectural Footer
-Full-width `#141413` closing band (`padding: 4.5rem 0 2.5rem`) uniting direct contact (`mailto:oslotechdevelop@gmail.com`), Registered Office, Postal Address, and Legal Portal links (`/privacy/`, `/data-deletion/`, `/terms/`), closed by a `1px solid #2d2d2a` hairline and copyright line.
+Full-width `#141413` closing band (`padding: 4.5rem 0 2.5rem`) uniting direct contact (`mailto:jason@oslo-tech.com` on the homepage; `mailto:admin@oslo-tech.com` on legal pages), Registered Office, Postal Address, and Legal Portal links (`/privacy/`, `/data-deletion/`, `/terms/`), closed by a `1px solid #2d2d2a` hairline and copyright line.
 
 ## Do's and Don'ts
 
 ### Do:
 - **Do** keep `index.html`, `/privacy/`, `/data-deletion/`, and `/terms/` on the shared Warm Paper (`#faf9f5`) canvas and single `styles.css`.
-- **Do** present all required public corporate identifiers (`Oslo Tech Pty Ltd`, `ACN 641 506 087`, `ABN 18 641 506 087`, Registered Office, Postal Address, `oslotechdevelop@gmail.com`) accurately and clearly within the Company ledger and Footer.
+- **Do** present all required public corporate identifiers (`Oslo Tech Pty Ltd`, `ACN 641 506 087`, `ABN 18 641 506 087`, Registered Office, Postal Address, `jason@oslo-tech.com`, `admin@oslo-tech.com`) accurately and clearly within the Company ledger and Footer.
 - **Do** maintain WCAG AA+ contrast (`>= 4.5:1` for body text, `>= 3:1` for large text) and visible `:focus-visible` keyboard focus rings in Fjord Blue (`#1e4d6b`).
 - **Do** use `text-wrap: balance` on display headlines and keep prose line lengths between `60ch` and `72ch`.
 - **Do** theme browser text selection (`::selection` in Soft Linen/Fjord tint) and link underline offsets intentionally.

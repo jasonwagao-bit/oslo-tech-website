@@ -25,7 +25,7 @@
   - 企业编号：`ACN 641 506 087` | `ABN 18 641 506 087`
   - 注册办公地址：`Unit 1, 174 Hampden Road, Nedlands, WA 6009, Australia`
   - 邮政地址：`PO Box 3452, Broadway Nedlands, WA 6009, Australia`
-  - 官方联系邮箱：`oslotechdevelop@gmail.com`
+  - 官方联系邮箱：`jason@oslo-tech.com`（商务与项目接洽）、`admin@oslo-tech.com`（公司治理、隐私与合规事务）
 - 严禁检索、复制、写入或提交以下敏感信息：
   - 任何个人居住街道地址。
   - 税务识别号（TFN）、护照信息、驾照信息或个人身份证明。

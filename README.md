@@ -22,6 +22,7 @@ This repository is public. Only publish officially designated corporate details:
 - Official Numbers: `ACN 641 506 087` | `ABN 18 641 506 087`
 - Registered Office: `Unit 1, 174 Hampden Road, Nedlands, WA 6009, Australia`
 - Postal Address: `PO Box 3452, Broadway Nedlands, WA 6009, Australia`
-- Contact Email: `oslotechdevelop@gmail.com`
+- Business Enquiries: `jason@oslo-tech.com`
+- Corporate & Compliance Email: `admin@oslo-tech.com`
 
 Never commit residential addresses, Tax File Numbers (TFNs), passport details, driver's licences, private credentials, or internal client records to this repository.
