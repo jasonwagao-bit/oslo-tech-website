@@ -6,8 +6,8 @@
   <title>Account &amp; Data Deletion Request | Oslo Tech Pty Ltd</title>
   <meta name="description" content="Official account and data deletion instructions for all mobile applications and services published by Oslo Tech Pty Ltd (ACN 641 506 087 | ABN 18 641 506 087).">
   <link rel="canonical" href="https://oslo-tech.com/data-deletion/">
-  <link rel="icon" type="image/svg+xml" href="../favicon.svg">
-  <link rel="stylesheet" href="../styles.css">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
   <a class="skip-link" href="#main-content">Skip to main content</a>
@@ -15,22 +15,17 @@
   <header class="site-header">
     <div class="container header-inner">
       <a class="brand" href="/">
-        <svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true">
-          <rect width="64" height="64" rx="14" fill="#0B1F3A"/>
-          <circle cx="32" cy="32" r="17" fill="none" stroke="#FFFFFF" stroke-width="5.5"/>
-          <path d="M32 15 A17 17 0 0 1 49 32" fill="none" stroke="#38BDF8" stroke-width="5.5" stroke-linecap="round"/>
-          <circle cx="32" cy="32" r="4" fill="#38BDF8"/>
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+          <circle cx="16" cy="16" r="11" fill="none" stroke="#141413" stroke-width="2.2"/>
+          <path d="M16 5 A11 11 0 0 1 27 16" fill="none" stroke="#1E4D6B" stroke-width="2.4" stroke-linecap="round"/>
+          <circle cx="16" cy="16" r="2.2" fill="#141413"/>
         </svg>
-        <span class="brand-text">
-          <span class="brand-name">Oslo Tech Pty Ltd</span>
-          <span class="brand-sub">Western Australia &middot; ACN 641 506 087</span>
-        </span>
+        <span>Oslo Tech</span>
       </a>
       <nav class="site-nav" aria-label="Primary">
-        <a href="/#services">Services</a>
-        <a href="/#about">About</a>
-        <a href="/#contact">Contact</a>
-        <a href="/privacy/">Privacy Policy</a>
+        <a href="/#practice">Practice</a>
+        <a href="/#company">Company</a>
+        <a href="/privacy/">Privacy</a>
         <a href="/data-deletion/" aria-current="page">Data Deletion</a>
         <a href="/terms/">Terms</a>
       </nav>
@@ -38,23 +33,23 @@
   </header>
 
   <main id="main-content">
-    <section class="page-banner">
-      <div class="container container--narrow">
+    <section class="legal-header">
+      <div class="container container--prose">
         <h1>Account &amp; Data Deletion Request</h1>
-        <p>
+        <p class="legal-lead">
           Step-by-step instructions to delete your account and associated personal data across all mobile applications and digital services published by Oslo Tech Pty Ltd.
         </p>
-        <div class="meta-bar">
-          <span>Developer: Oslo Tech Pty Ltd (ACN 641 506 087 | ABN 18 641 506 087)</span>
+        <div class="legal-meta">
+          <span class="mono">ACN 641 506 087 &middot; ABN 18 641 506 087</span>
           <span>Active DB Deletion: Within 7 Business Days</span>
           <span>Backup Purge: Within 30 Calendar Days</span>
         </div>
       </div>
     </section>
 
-    <section class="legal-content">
-      <div class="container container--narrow">
-        <article class="legal-card">
+    <section class="legal-body">
+      <div class="container container--prose">
+        <article class="legal-prose">
           <h2>1. Scope of This Deletion Portal</h2>
           <p>
             This page serves as the official Account and Data Deletion resource for all mobile applications and services developed and published by <strong>Oslo Tech Pty Ltd</strong> (ASIC Registered Name: <strong>OSLO TECH PTY LTD</strong>, ACN 641 506 087, ABN 18 641 506 087), including applications distributed via Google Play and other app marketplaces.
@@ -90,46 +85,48 @@
               <strong>Identity Verification:</strong> To protect users against unauthorised deletion requests, we may ask you to confirm ownership of the registered email address or account identifier before executing permanent deletion.
             </p>
           </div>
-          <p>
-            <a class="btn btn-navy" href="mailto:oslotechdevelop@gmail.com?subject=Data%20Deletion%20Request">Submit Data Deletion Request via Email</a>
-          </p>
+          <div class="legal-action">
+            <a class="btn btn-primary" href="mailto:oslotechdevelop@gmail.com?subject=Data%20Deletion%20Request">Submit Data Deletion Request via Email</a>
+          </div>
 
           <h2>4. Deletion Timelines &amp; Data Handling Summary</h2>
           <p>
             Once your deletion request is verified, Oslo Tech Pty Ltd executes deletion according to the following schedule:
           </p>
 
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th scope="col">Data Category</th>
-                <th scope="col">Action Taken</th>
-                <th scope="col">Completion Timeline</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><strong>Account profile, authentication credentials, user-generated app content, preferences &amp; device tokens</strong></td>
-                <td>Permanently deleted from active production databases and operational indices.</td>
-                <td>Within <strong>7 business days</strong> of verification.</td>
-              </tr>
-              <tr>
-                <td><strong>Encrypted disaster-recovery &amp; system backups</strong></td>
-                <td>Automatically rotated out and permanently purged from encrypted backup archives.</td>
-                <td>Within <strong>30 calendar days</strong> of active deletion.</td>
-              </tr>
-              <tr>
-                <td><strong>Statutory tax, invoicing &amp; accounting records</strong> (if any paid transactions occurred)</td>
-                <td>Retained strictly in isolated compliance archives where required by Australian taxation and corporations law, then deleted when the statutory period expires.</td>
-                <td>Statutory retention period under Australian law (not used for active processing or marketing).</td>
-              </tr>
-              <tr>
-                <td><strong>De-identified / aggregated security &amp; fraud logs</strong></td>
-                <td>Stripped of direct personal identifiers and retained only as needed for platform security and legal compliance.</td>
-                <td>Automatic short-term log rotation.</td>
-              </tr>
-            </tbody>
-          </table>
+          <div class="table-scroll">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th scope="col">Data Category</th>
+                  <th scope="col">Action Taken</th>
+                  <th scope="col">Completion Timeline</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Account profile, authentication credentials, user-generated app content, preferences &amp; device tokens</strong></td>
+                  <td>Permanently deleted from active production databases and operational indices.</td>
+                  <td>Within <strong>7 business days</strong> of verification.</td>
+                </tr>
+                <tr>
+                  <td><strong>Encrypted disaster-recovery &amp; system backups</strong></td>
+                  <td>Automatically rotated out and permanently purged from encrypted backup archives.</td>
+                  <td>Within <strong>30 calendar days</strong> of active deletion.</td>
+                </tr>
+                <tr>
+                  <td><strong>Statutory tax, invoicing &amp; accounting records</strong> (if any paid transactions occurred)</td>
+                  <td>Retained strictly in isolated compliance archives where required by Australian taxation and corporations law, then deleted when the statutory period expires.</td>
+                  <td>Statutory retention period under Australian law (not used for active processing or marketing).</td>
+                </tr>
+                <tr>
+                  <td><strong>De-identified / aggregated security &amp; fraud logs</strong></td>
+                  <td>Stripped of direct personal identifiers and retained only as needed for platform security and legal compliance.</td>
+                  <td>Automatic short-term log rotation.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
 
           <h2>5. Statutory Tax &amp; Accounting Retention Disclosure</h2>
           <p>
@@ -156,20 +153,34 @@
   <footer class="site-footer">
     <div class="container">
       <div class="footer-top">
-        <div class="footer-brand">
-          <strong>Oslo Tech Pty Ltd</strong>
-          <p>
-            Registered Office: Unit 1, 174 Hampden Road, Nedlands, WA 6009, Australia<br>
-            Postal Address: PO Box 3452, Broadway Nedlands, WA 6009, Australia
+        <div>
+          <h2 class="footer-heading">Oslo Tech Pty Ltd</h2>
+          <p class="footer-intro">
+            Western Australian software engineering firm operating under the Corporations Act 2001 (Cth).
           </p>
+          <a class="footer-email" href="mailto:oslotechdevelop@gmail.com">oslotechdevelop@gmail.com</a>
         </div>
-        <nav class="footer-links" aria-label="Footer">
-          <a href="/privacy/">Privacy Policy</a>
-          <a href="/data-deletion/">Data Deletion</a>
-          <a href="/terms/">Terms of Service</a>
-          <a href="mailto:oslotechdevelop@gmail.com">oslotechdevelop@gmail.com</a>
-        </nav>
+
+        <div>
+          <div class="footer-label">Legal &amp; Compliance</div>
+          <ul class="footer-list">
+            <li><a href="/privacy/">Privacy Policy</a></li>
+            <li><a href="/data-deletion/">Account &amp; Data Deletion</a></li>
+            <li><a href="/terms/">Terms of Service</a></li>
+          </ul>
+        </div>
+
+        <div>
+          <div class="footer-label">Registered Office</div>
+          <ul class="footer-list">
+            <li>Unit 1, 174 Hampden Road</li>
+            <li>Nedlands, WA 6009, Australia</li>
+            <li>PO Box 3452, Broadway Nedlands</li>
+            <li class="mono" style="margin-top: 0.35rem;">oslo-tech.com</li>
+          </ul>
+        </div>
       </div>
+
       <div class="footer-bottom">
         <p>&copy; 2020&ndash;2026 Oslo Tech Pty Ltd (ACN 641 506 087 | ABN 18 641 506 087). All rights reserved.</p>
         <p>Western Australia, Australia</p>
