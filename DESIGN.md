@@ -178,14 +178,14 @@ When shipped to production on Cloudflare Pages, load WOFF2 font subsets from loc
 ## Components
 
 ### Navigation Header
-Quiet sticky single-row bar (`72px` height) on Warm Paper (`rgba(250, 249, 245, 0.94)` with subtle hairline bottom border `#dfddd4`). Left: minimalist brand mark + `Oslo Tech` wordmark (single line, no subtitle). Right: 3 concise links (`Practice`, `Company`, `Privacy`) plus a single quiet pill or underlined `Contact` link. Legal links (`/privacy/`, `/data-deletion/`, `/terms/`) live cleanly in the footer and Company section.
+Quiet sticky single-row bar (`72px` height) on Warm Paper (`rgba(250, 249, 245, 0.94)` with subtle hairline bottom border `#dfddd4`). Left: minimalist brand mark + `Oslo Tech` wordmark (single line, no subtitle). Right: concise links (`Products`, `R&D`, `Practice`, `Company`, `Legal`) plus a single quiet underlined `Contact` link. Legal links (`/privacy/`, `/data-deletion/`, `/terms/`) live cleanly in the footer and Company section.
 
 ### Primary & Secondary Actions
 - **Primary Button:** Obsidian (`#141413`) pill with Warm Paper text (`#faf9f5`), `0.78rem 1.5rem` padding, `14px` medium weight. Hover shifts smoothly (`180ms cubic-bezier(0.22, 1, 0.36, 1)`) to Charcoal (`#262624`). Focus shows a `2px solid #1e4d6b` ring with `3px` offset.
 - **Secondary Action:** Plain text link in Obsidian or Fjord Blue with a `1px` underline (`text-underline-offset: 4px`) that darkens on hover—never a competing heavy button box.
 
-### Editorial Practice Row (Replaces Service Cards)
-Full-width row separated by a top `1px solid #dfddd4` hairline (`padding: 2rem 0`), no card background, no border-box, no numeric badge. Contains the service heading (`Plus Jakarta Sans` 600), a concise 2-sentence description, and a clean two-column inline scope list with subtle `—` or typographic spacing.
+### Editorial Practice & Product Row (Replaces Service Cards)
+Full-width row separated by a top `1px solid #dfddd4` hairline (`padding: 2rem 0`), no card background, no border-box, no numeric badge. Contains the heading (`Plus Jakarta Sans` 600), optional right-aligned tabular mono metadata (`.product-head` / `.product-meta` for platform, release, and R&D stage), a concise 2-sentence description, a clean two-column inline scope list, and optional quiet action links (`.product-actions`).
 
 ### Corporate Registration Ledger (Replaces Repeated Tables & Hero Card)
 A single authoritative definition table in the `Company` section using horizontal `1px solid #dfddd4` rules only (no outer box, no alternating zebra striping). Left column: `Muted Ink` label (`36%` width); right column: `Obsidian` value (`JetBrains Mono` for ACN/ABN/URL). Appears once on the homepage; never duplicated in the Hero or Contact section.
