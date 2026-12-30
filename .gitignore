@@ -1,0 +1,13 @@
+# Local environment and secret files
+.env
+.env.*
+
+# Legacy editor and local workspace state
+.zcode/
+.obsidian/workspace*.json
+.trash/
+
+# OS metadata and local SQLite temp files
+.DS_Store
+*.db-wal
+*.db-shm
