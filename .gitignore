@@ -7,7 +7,9 @@
 .obsidian/workspace*.json
 .trash/
 
-# OS metadata and local SQLite temp files
+# OS metadata, Python bytecode, and local SQLite temp files
 .DS_Store
+__pycache__/
+*.py[cod]
 *.db-wal
 *.db-shm

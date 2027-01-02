@@ -1,28 +1,20 @@
 # Oslo Tech Pty Ltd — Official Corporate Website
 
-Official corporate website and regulatory compliance portal for **Oslo Tech Pty Ltd** (`ACN 641 506 087` | `ABN 18 641 506 087`), hosted via Cloudflare Pages at [https://oslo-tech.com](https://oslo-tech.com).
+Official corporate website and compliance portal for **Oslo Tech Pty Ltd** (`ACN 641 506 087` | `ABN 18 641 506 087`), served via Cloudflare Pages at [https://oslo-tech.com](https://oslo-tech.com).
 
-## Architecture
+## Architecture & Verification
 
-- Pure static HTML5 and CSS3 with zero build steps and zero third-party tracking scripts.
-- Deployed directly from the `main` branch root (`/`) on Cloudflare Pages with Cloudflare-managed DNS and automatic HTTPS/TLS.
+- Pure static HTML5 and CSS3 with self-hosted WOFF2 typography, strict CSP headers (`_headers`), zero build steps, and zero third-party tracking scripts.
+- Run `./verify` locally to execute static leak checks, link/anchor/metadata validation, and ephemeral HTTP end-to-end probes across all five routes (`/`, `/trust/`, `/privacy/`, `/data-deletion/`, `/terms/`).
 
-## Pages
+## Public Disclosure Guardrail
 
-- `/` (`index.html`) — Corporate homepage, core engineering pillars, corporate identity & governance, and contact details.
-- `/privacy/` (`privacy/index.html`) — Privacy Policy compliant with the *Privacy Act 1988 (Cth)*, Australian Privacy Principles (APPs), and Google Play Developer Program Policies.
-- `/data-deletion/` (`data-deletion/index.html`) — Account & Data Deletion Request instructions meeting Google Play Console's Data Deletion URL policy.
-- `/terms/` (`terms/index.html`) — Terms of Service governed by the laws of Western Australia and subject to the Australian Consumer Law.
+This repository is public. Only publish officially registered corporate identifiers:
 
-## Compliance & Privacy Guardrail
-
-This repository is public. Only publish officially designated corporate details:
-
-- Legal Entity Name: `Oslo Tech Pty Ltd` (`OSLO TECH PTY LTD`)
-- Official Numbers: `ACN 641 506 087` | `ABN 18 641 506 087`
+- Legal Entity: `Oslo Tech Pty Ltd` (`OSLO TECH PTY LTD`)
+- ACN / ABN: `ACN 641 506 087` | `ABN 18 641 506 087`
 - Registered Office: `Unit 1, 174 Hampden Road, Nedlands, WA 6009, Australia`
 - Postal Address: `PO Box 3452, Broadway Nedlands, WA 6009, Australia`
-- Business Enquiries: `jason@oslo-tech.com`
-- Corporate & Compliance Email: `admin@oslo-tech.com`
+- Official Contacts: `jason@oslo-tech.com` (Business & Infrastructure), `admin@oslo-tech.com` (Governance & Privacy)
 
-Never commit residential addresses, Tax File Numbers (TFNs), passport details, driver's licences, private credentials, or internal client records to this repository.
+Never commit residential addresses, local machine paths, private IPs, tax/identity numbers, credentials, or internal client records.

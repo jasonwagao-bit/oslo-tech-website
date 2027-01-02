@@ -1,0 +1,900 @@
+#!/usr/bin/env python3
+"""End-to-end static compliance gate, link/metadata validator, and HTTP probe for oslo-tech.com."""
+
+import argparse
+import glob
+import http.client
+import os
+import posixpath
+import re
+import socket
+import struct
+import subprocess
+import sys
+import threading
+import urllib.parse
+import xml.etree.ElementTree as ET
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from html.parser import HTMLParser
+
+CANONICAL_ORIGIN = "https://oslo-tech.com"
+ALLOWED_EMAILS = {"jason@oslo-tech.com", "admin@oslo-tech.com"}
+REQUIRED_ROUTES = {
+    "/": "index.html",
+    "/trust/": "trust/index.html",
+    "/privacy/": "privacy/index.html",
+    "/data-deletion/": "data-deletion/index.html",
+    "/terms/": "terms/index.html",
+}
+REQUIRED_CORPORATE_FACTS = [
+    "Oslo Tech Pty Ltd",
+    "ACN 641 506 087",
+    "ABN 18 641 506 087",
+    "Unit 1, 174 Hampden Road",
+    "PO Box 3452",
+]
+REQUIRED_GITIGNORE_ENTRIES = [
+    ".env",
+    ".env.*",
+    ".zcode/",
+    ".DS_Store",
+    "__pycache__/",
+    "*.py[cod]",
+    "*.db-wal",
+    "*.db-shm",
+]
+REQUIRED_SECURITY_HEADERS = [
+    "X-Content-Type-Options",
+    "X-Frame-Options",
+    "Referrer-Policy",
+    "Permissions-Policy",
+    "Content-Security-Policy",
+]
+
+# Leak detection patterns across all repository files (zero self-matching literals).
+UNIVERSAL_LEAK_RULES = [
+    (
+        "NO_LOCAL_HOME_PATH",
+        re.compile(r"(?:/Users/|/home/)[A-Za-z0-9._-]+|[A-Za-z]:\\Users\\[A-Za-z0-9._-]+"),
+        "Local machine user directory path detected in repository file",
+        "Remove the local machine path and replace any doc example with a generic placeholder such as /Users/<user>.",
+    ),
+    (
+        "NO_INTERNAL_IP_OR_TAILNET",
+        re.compile(
+            r"\b(?:127\.\d{1,3}\.\d{1,3}\.\d{1,3}|0\.0\.0\.0|10\.\d{1,3}\.\d{1,3}\.\d{1,3}"
+            r"|192\.168\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}"
+            r"|169\.254\.\d{1,3}\.\d{1,3}|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3})\b"
+            r"|\b[a-z0-9-]+\.ts\.net\b|\[::1\]"
+        ),
+        "Loopback, private LAN, link-local, or Tailscale network address detected",
+        "Remove internal IP/tailnet addresses; use https://oslo-tech.com for public URLs or localhost:<port> in developer prose.",
+    ),
+    (
+        "NO_PRIVATE_KEY_OR_TOKEN",
+        re.compile(
+            r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----"
+            r"|\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}\b"
+            r"|\bsk-[A-Za-z0-9_-]{20,}\b"
+            r"|\bgh[pousr]_[A-Za-z0-9]{20,}\b"
+            r"|\bAKIA[0-9A-Z]{16}\b"
+            r"|\bAIza[0-9A-Za-z_-]{35}\b"
+            r"|\bxox[baprs]-[A-Za-z0-9-]{16,}\b"
+        ),
+        "Plaintext private key or API credential token detected",
+        "Revoke the exposed credential immediately and remove it from tracked files and git history.",
+    ),
+    (
+        "NO_HARDCODED_PASSWORD_OR_TEST_SECRET",
+        re.compile(
+            r"\b(?:password|passwd|pwd|api_key|apikey|secret_key|access_token|admin_pass)\s*[:=]\s*['\"][^'\"]{4,}['\"]"
+            r"|\b(?:admin|test|root|pass|password)123\b"
+            r"|\bchangeme\b",
+            re.IGNORECASE,
+        ),
+        "Hardcoded password assignment or test credential detected",
+        "Delete test/admin passwords from repository files; never store credentials in static site repositories.",
+    ),
+    (
+        "NO_TFN_OR_FLOOR_PRICE",
+        re.compile(
+            r"\b(?:TFN|Tax\s+File\s+Number)\s*[:#=-]\s*\d[\d\s-]{6,}"
+            r"|(?:floor[_\s-]*price|\u5e95\u4ef7)\s*[:=]\s*[$A-Z\u00a5]*\s*\d",
+            re.IGNORECASE,
+        ),
+        "Tax File Number or internal floor-price value detected",
+        "Remove personal tax identifiers and internal floor-price figures before committing.",
+    ),
+]
+
+PUBLIC_WEB_EXTENSIONS = {".html", ".css", ".svg", ".xml", ".txt"}
+CJK_RE = re.compile(r"[\u3000-\u303f\u3400-\u4dbf\u4e00-\u9fff\uff00-\uffef]")
+DEBUG_RESIDUE_RE = re.compile(
+    r"console\.log\s*\(|\bdebugger\b|\b(?:TODO|FIXME|HACK|XXX)\b|http://localhost\b"
+)
+EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
+FORBIDDEN_ARTIFACT_RE = re.compile(
+    r"(?:^|/)(?:\.env(?:\..+)?|\.DS_Store|\.nojekyll|__pycache__(?:/|$)|\.zcode(?:/|$)|\.obsidian(?:/|$)|node_modules(?:/|$))"
+    r"|\.(?:pyc|pyo|pyd|pem|key|p12|pfx|db|db-wal|db-shm|sqlite)$"
+)
+
+
+class FailureCollector:
+    def __init__(self):
+        self.failures = []
+
+    def add(self, code, location, message, fix):
+        self.failures.append((code, location, message, fix))
+
+    @property
+    def ok(self):
+        return not self.failures
+
+
+class PageAuditParser(HTMLParser):
+    VOID_TAGS = {
+        "area", "base", "br", "col", "embed", "hr", "img", "input",
+        "link", "meta", "param", "source", "track", "wbr",
+        "circle", "ellipse", "line", "path", "polygon", "polyline", "rect", "stop", "use",
+    }
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.has_doctype = False
+        self.html_lang = None
+        self.stack = []
+        self.tag_errors = []
+        self.ids = set()
+        self.duplicate_ids = []
+        self.classes = set()
+        self.in_title = False
+        self.title_parts = []
+        self.metas = []
+        self.links = []
+        self.anchors = []
+        self.scripts = []
+        self.inline_styles = []
+        self.external_assets = []
+
+    def handle_decl(self, decl):
+        if decl.strip().lower() == "doctype html":
+            self.has_doctype = True
+
+    def handle_starttag(self, tag, attrs):
+        t = tag.lower()
+        attr_map = dict(attrs)
+        line = self.getpos()[0]
+
+        if t == "html":
+            self.html_lang = attr_map.get("lang")
+        if "id" in attr_map:
+            el_id = attr_map["id"]
+            if el_id in self.ids:
+                self.duplicate_ids.append((el_id, line))
+            self.ids.add(el_id)
+        if "class" in attr_map:
+            self.classes.update(attr_map["class"].split())
+        if "style" in attr_map:
+            self.inline_styles.append((t, line, attr_map["style"]))
+        if t == "title":
+            self.in_title = True
+        elif t == "meta":
+            self.metas.append((attr_map, line))
+        elif t == "link":
+            self.links.append((attr_map, line))
+        elif t == "a":
+            self.anchors.append((attr_map, line))
+        elif t == "script":
+            self.scripts.append(line)
+
+        if "src" in attr_map and t != "a":
+            self.external_assets.append((t, attr_map["src"], line))
+
+        if t not in self.VOID_TAGS:
+            self.stack.append((t, line))
+
+    def handle_startendtag(self, tag, attrs):
+        t = tag.lower()
+        attr_map = dict(attrs)
+        line = self.getpos()[0]
+        if "id" in attr_map:
+            el_id = attr_map["id"]
+            if el_id in self.ids:
+                self.duplicate_ids.append((el_id, line))
+            self.ids.add(el_id)
+        if "class" in attr_map:
+            self.classes.update(attr_map["class"].split())
+        if "style" in attr_map:
+            self.inline_styles.append((t, line, attr_map["style"]))
+        if t == "meta":
+            self.metas.append((attr_map, line))
+        elif t == "link":
+            self.links.append((attr_map, line))
+        elif t == "script":
+            self.scripts.append(line)
+        if "src" in attr_map:
+            self.external_assets.append((t, attr_map["src"], line))
+
+    def handle_endtag(self, tag):
+        t = tag.lower()
+        line = self.getpos()[0]
+        if t == "title":
+            self.in_title = False
+        if t in self.VOID_TAGS:
+            return
+        if not self.stack:
+            self.tag_errors.append(f"Unexpected closing </{t}> at line {line}")
+            return
+        top_tag, top_line = self.stack[-1]
+        if top_tag == t:
+            self.stack.pop()
+        else:
+            self.tag_errors.append(
+                f"Mismatched closing </{t}> at line {line} (expected </{top_tag}> opened at line {top_line})"
+            )
+
+    def handle_data(self, data):
+        if self.in_title:
+            self.title_parts.append(data)
+
+    @property
+    def title(self):
+        return "".join(self.title_parts).strip()
+
+
+def parse_headers_file(root):
+    headers_path = os.path.join(root, "_headers")
+    global_headers = {}
+    if not os.path.exists(headers_path):
+        return global_headers
+    active_wildcard = False
+    with open(headers_path, encoding="utf-8") as fp:
+        for raw in fp:
+            stripped = raw.strip()
+            if not stripped or stripped.startswith("#"):
+                continue
+            if not raw.startswith((" ", "\t")):
+                active_wildcard = stripped == "/*"
+            elif active_wildcard and ":" in stripped:
+                k, v = stripped.split(":", 1)
+                global_headers[k.strip()] = v.strip()
+    return global_headers
+
+
+def list_candidate_files(root):
+    tracked = subprocess.check_output(
+        ["git", "ls-files"], cwd=root, text=True
+    ).splitlines()
+    untracked = subprocess.check_output(
+        ["git", "ls-files", "--others", "--exclude-standard"], cwd=root, text=True
+    ).splitlines()
+    combined = sorted({f for f in tracked + untracked if f and os.path.exists(os.path.join(root, f))})
+    return combined
+
+
+def is_public_web_file(rel_path):
+    if rel_path == "_headers":
+        return True
+    _, ext = os.path.splitext(rel_path)
+    return ext.lower() in PUBLIC_WEB_EXTENSIONS
+
+
+def scan_text_for_leaks(rel_path, text, collector):
+    lines = text.splitlines() or [""]
+    for idx, line in enumerate(lines, start=1):
+        loc = f"{rel_path}:{idx}"
+        for code, pattern, msg, fix in UNIVERSAL_LEAK_RULES:
+            m = pattern.search(line)
+            if m:
+                collector.add(code, loc, f"{msg}: '{m.group(0)}'", fix)
+
+        if is_public_web_file(rel_path):
+            m_cjk = CJK_RE.search(line)
+            if m_cjk:
+                collector.add(
+                    "PUBLIC_WEB_ENGLISH_ONLY",
+                    loc,
+                    f"Unexpected CJK character '{m_cjk.group(0)}' in public English web asset",
+                    f"Edit {rel_path} line {idx} to keep public website copy and comments in idiomatic English.",
+                )
+            m_dbg = DEBUG_RESIDUE_RE.search(line)
+            if m_dbg:
+                collector.add(
+                    "NO_DEBUG_RESIDUE",
+                    loc,
+                    f"Debug or development marker '{m_dbg.group(0)}' found in public web asset",
+                    f"Remove '{m_dbg.group(0)}' from {rel_path} line {idx} before committing.",
+                )
+            for email in EMAIL_RE.findall(line):
+                if email.lower() not in ALLOWED_EMAILS:
+                    collector.add(
+                        "EMAIL_WHITELIST_VIOLATION",
+                        loc,
+                        f"Unauthorized email '{email}' in public web asset",
+                        f"Replace '{email}' in {rel_path} with jason@oslo-tech.com or admin@oslo-tech.com.",
+                    )
+
+
+def stage_1_static_compliance(root, files, collector):
+    # 1. Check .gitignore baseline
+    gitignore_path = os.path.join(root, ".gitignore")
+    if not os.path.exists(gitignore_path):
+        collector.add(
+            "GITIGNORE_MISSING",
+            ".gitignore",
+            "Missing .gitignore security baseline",
+            "Create .gitignore excluding .env, .env.*, .zcode/, .DS_Store, *.db-wal, and *.db-shm.",
+        )
+    else:
+        gi_lines = {
+            ln.strip()
+            for ln in open(gitignore_path, encoding="utf-8").read().splitlines()
+            if ln.strip() and not ln.strip().startswith("#")
+        }
+        for req in REQUIRED_GITIGNORE_ENTRIES:
+            if req not in gi_lines:
+                collector.add(
+                    "GITIGNORE_INCOMPLETE",
+                    ".gitignore",
+                    f"Required ignore rule '{req}' is missing from .gitignore",
+                    f"printf '\\n{req}\\n' >> .gitignore",
+                )
+
+    # 2. Check artifact cleanliness & scan file contents
+    scanned_text = 0
+    scanned_binary = 0
+    for rel in files:
+        if FORBIDDEN_ARTIFACT_RE.search(rel):
+            collector.add(
+                "FORBIDDEN_WORKSPACE_ARTIFACT",
+                rel,
+                f"Forbidden or legacy artifact '{rel}' present in workspace",
+                f"git rm -f --cached '{rel}' 2>/dev/null || true; rm -rf '{rel}'",
+            )
+            continue
+        full = os.path.join(root, rel)
+        if os.path.isdir(full):
+            continue
+        raw = open(full, "rb").read()
+        try:
+            text = raw.decode("utf-8")
+            scanned_text += 1
+            scan_text_for_leaks(rel, text, collector)
+        except UnicodeDecodeError:
+            scanned_binary += 1
+            # Still scan printable ASCII strings in binary files for home paths
+            ascii_projection = raw.decode("latin-1")
+            for m in UNIVERSAL_LEAK_RULES[0][1].finditer(ascii_projection):
+                collector.add(
+                    "BINARY_PATH_LEAK",
+                    rel,
+                    f"Embedded local machine path '{m.group(0)}' inside binary asset",
+                    f"Rebuild or strip metadata from '{rel}' so zero local host paths remain.",
+                )
+
+    # 3. Check git hooks for unauthorized auto-push or cloud deploy commands
+    hook_dirs = set()
+    for flag in ("--git-dir", "--git-common-dir"):
+        gd = subprocess.check_output(["git", "rev-parse", flag], cwd=root, text=True).strip()
+        hd = os.path.join(root, gd, "hooks") if not os.path.isabs(gd) else os.path.join(gd, "hooks")
+        if os.path.isdir(hd):
+            hook_dirs.add(os.path.realpath(hd))
+
+    push_hook_re = re.compile(r"\b(?:git\s+push|wrangler\s+pages\s+deploy|cloudflare)\b")
+    checked_hooks = 0
+    for hd in sorted(hook_dirs):
+        for entry in sorted(os.listdir(hd)):
+            if entry.endswith(".sample"):
+                continue
+            hp = os.path.join(hd, entry)
+            if os.path.isfile(hp) and os.access(hp, os.X_OK):
+                checked_hooks += 1
+                h_text = open(hp, "rb").read().decode("utf-8", errors="ignore")
+                if push_hook_re.search(h_text):
+                    collector.add(
+                        "UNAUTHORIZED_AUTO_PUSH_HOOK",
+                        f"hooks/{entry}",
+                        "Executable git hook contains automatic remote push or deployment command",
+                        f"chmod -x '{hp}' or remove the auto-push hook; remote pushes require explicit owner approval.",
+                    )
+
+    branch = subprocess.check_output(
+        ["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=root, text=True
+    ).strip()
+    head_sha = subprocess.check_output(
+        ["git", "rev-parse", "--short", "HEAD"], cwd=root, text=True
+    ).strip()
+    print(
+        f"[1/3] Static Leak & Compliance Gate: scanned {scanned_text} text + {scanned_binary} binary files, "
+        f"{checked_hooks} active git hooks | branch={branch}@{head_sha}"
+    )
+
+
+def resolve_internal_path(root, current_html_rel, href_path):
+    if href_path.startswith("/"):
+        rel = href_path.lstrip("/")
+    else:
+        base_dir = os.path.dirname(current_html_rel)
+        rel = posixpath.normpath(os.path.join(base_dir, href_path))
+    if rel == "" or href_path.endswith("/"):
+        candidate = os.path.join(rel, "index.html") if rel else "index.html"
+    else:
+        candidate = rel
+        if os.path.isdir(os.path.join(root, candidate)):
+            candidate = os.path.join(candidate, "index.html")
+    return candidate.replace("\\", "/")
+
+
+def stage_2_build_and_metadata(root, collector):
+    # Verify all 5 required routes and parse DOM
+    parsed_pages = {}
+    all_html_classes = set()
+
+    for route, rel_file in REQUIRED_ROUTES.items():
+        full = os.path.join(root, rel_file)
+        if not os.path.isfile(full):
+            collector.add(
+                "MISSING_CORE_PAGE",
+                rel_file,
+                f"Required route '{route}' file '{rel_file}' is missing",
+                f"Restore '{rel_file}' before deploying.",
+            )
+            continue
+        content = open(full, encoding="utf-8").read()
+        parser = PageAuditParser()
+        parser.feed(content)
+        parsed_pages[rel_file] = (route, content, parser)
+        all_html_classes.update(parser.classes)
+
+        if not parser.has_doctype:
+            collector.add("HTML_DOCTYPE", rel_file, "Missing <!DOCTYPE html>", f"Add <!DOCTYPE html> to {rel_file}.")
+        if parser.html_lang != "en-AU":
+            collector.add(
+                "HTML_LANG",
+                rel_file,
+                f"Expected <html lang=\"en-AU\">, got '{parser.html_lang}'",
+                f"Set <html lang=\"en-AU\"> in {rel_file}.",
+            )
+        for err in parser.tag_errors:
+            collector.add("HTML_TAG_STRUCTURE", rel_file, err, f"Fix mismatched HTML tags in {rel_file}.")
+        if parser.stack:
+            unclosed = ", ".join(f"<{t}> (line {ln})" for t, ln in parser.stack)
+            collector.add("HTML_UNCLOSED_TAG", rel_file, f"Unclosed tags: {unclosed}", f"Close all open HTML tags in {rel_file}.")
+        for dup_id, ln in parser.duplicate_ids:
+            collector.add("HTML_DUPLICATE_ID", f"{rel_file}:{ln}", f"Duplicate id='{dup_id}'", f"Make id='{dup_id}' unique in {rel_file}.")
+        if parser.scripts:
+            collector.add(
+                "ZERO_JS_POLICY",
+                f"{rel_file}:{parser.scripts[0]}",
+                "Unexpected <script> element found",
+                f"Remove <script> from {rel_file}; the portal enforces pure static HTML/CSS and CSP default-src 'none'.",
+            )
+        for tag_name, ln, st in parser.inline_styles:
+            collector.add(
+                "NO_INLINE_STYLE",
+                f"{rel_file}:{ln}",
+                f"Inline style attribute on <{tag_name}> violates strict style-src 'self' CSP",
+                f"Move inline style='{st}' from {rel_file}:{ln} into styles.css.",
+            )
+
+        # Metadata checks
+        if not parser.title or "Oslo Tech Pty Ltd" not in parser.title:
+            collector.add(
+                "META_TITLE",
+                rel_file,
+                f"Missing or non-compliant <title>: '{parser.title}'",
+                f"Ensure <title> in {rel_file} includes 'Oslo Tech Pty Ltd'.",
+            )
+
+        has_charset = any(m.get("charset", "").lower() == "utf-8" for m, _ in parser.metas)
+        has_viewport = any(m.get("name") == "viewport" and "width=device-width" in m.get("content", "") for m, _ in parser.metas)
+        desc_list = [m.get("content", "").strip() for m, _ in parser.metas if m.get("name") == "description"]
+        if not has_charset:
+            collector.add("META_CHARSET", rel_file, "Missing <meta charset=\"utf-8\">", f"Add <meta charset=\"utf-8\"> to {rel_file}.")
+        if not has_viewport:
+            collector.add("META_VIEWPORT", rel_file, "Missing responsive viewport meta tag", f"Add viewport meta tag to {rel_file}.")
+        if not desc_list or len(desc_list[0]) < 40:
+            collector.add("META_DESCRIPTION", rel_file, "Missing or too-short meta description", f"Add descriptive <meta name=\"description\"> to {rel_file}.")
+
+        expected_canonical = f"{CANONICAL_ORIGIN}{route}"
+        canonicals = [lk.get("href") for lk, _ in parser.links if lk.get("rel") == "canonical"]
+        if canonicals != [expected_canonical]:
+            collector.add(
+                "META_CANONICAL",
+                rel_file,
+                f"Expected canonical '{expected_canonical}', got {canonicals}",
+                f"Set <link rel=\"canonical\" href=\"{expected_canonical}\"> in {rel_file}.",
+            )
+
+        if route == "/":
+            og_props = {m.get("property"): m.get("content", "").strip() for m, _ in parser.metas if m.get("property", "").startswith("og:")}
+            for req_og in ("og:type", "og:url", "og:title", "og:description"):
+                if not og_props.get(req_og):
+                    collector.add("META_OPENGRAPH", rel_file, f"Missing Open Graph tag '{req_og}'", f"Add <meta property=\"{req_og}\" ...> to index.html.")
+
+        for fact in REQUIRED_CORPORATE_FACTS:
+            if fact not in content:
+                collector.add(
+                    "CORPORATE_IMPRINT_MISSING",
+                    rel_file,
+                    f"Required corporate identifier '{fact}' missing from page",
+                    f"Ensure accurate Oslo Tech Pty Ltd corporate imprint '{fact}' appears on {rel_file}.",
+                )
+
+    # Validate internal links, external rel attributes, and fragment anchors across all HTML pages
+    checked_links = 0
+    for rel_file, (route, content, parser) in parsed_pages.items():
+        for lk, ln in parser.links:
+            rel_kind = lk.get("rel", "")
+            href = lk.get("href", "")
+            if rel_kind == "canonical":
+                continue
+            checked_links += 1
+            if href.startswith(("http://", "https://", "//")):
+                collector.add(
+                    "NO_EXTERNAL_HEAD_ASSET",
+                    f"{rel_file}:{ln}",
+                    f"External <link> dependency '{href}' is prohibited",
+                    f"Self-host '{href}' locally and reference it via a root-relative path in {rel_file}.",
+                )
+            else:
+                target_rel = resolve_internal_path(root, rel_file, href.split("#")[0])
+                if not os.path.isfile(os.path.join(root, target_rel)):
+                    collector.add(
+                        "BROKEN_ASSET_LINK",
+                        f"{rel_file}:{ln}",
+                        f"Linked asset '{href}' -> '{target_rel}' does not exist",
+                        f"Fix href='{href}' in {rel_file}:{ln} or add '{target_rel}'.",
+                    )
+
+        for a_attrs, ln in parser.anchors:
+            href = a_attrs.get("href", "").strip()
+            checked_links += 1
+            if not href:
+                collector.add("EMPTY_HREF", f"{rel_file}:{ln}", "Anchor with empty href", f"Provide valid href in {rel_file}:{ln}.")
+                continue
+            if a_attrs.get("target") == "_blank":
+                rel_tokens = set(a_attrs.get("rel", "").split())
+                if not {"noopener", "noreferrer"}.issubset(rel_tokens):
+                    collector.add(
+                        "UNSAFE_TARGET_BLANK",
+                        f"{rel_file}:{ln}",
+                        f"External target='_blank' link '{href}' missing rel='noopener noreferrer'",
+                        f"Add rel=\"noopener noreferrer\" to <a href=\"{href}\"> in {rel_file}:{ln}.",
+                    )
+            if href.startswith("mailto:"):
+                addr = href[len("mailto:"):].split("?")[0].strip().lower()
+                if addr not in ALLOWED_EMAILS:
+                    collector.add(
+                        "MAILTO_WHITELIST",
+                        f"{rel_file}:{ln}",
+                        f"Unauthorized mailto address '{addr}'",
+                        f"Use mailto:jason@oslo-tech.com or mailto:admin@oslo-tech.com in {rel_file}:{ln}.",
+                    )
+                continue
+            if href.startswith(("http://", "https://")):
+                continue
+            if href.startswith(("javascript:", "tel:", "data:")):
+                collector.add("FORBIDDEN_URI_SCHEME", f"{rel_file}:{ln}", f"Disallowed URI scheme in '{href}'", f"Remove '{href}' in {rel_file}:{ln}.")
+                continue
+
+            parsed_u = urllib.parse.urlsplit(href)
+            target_rel = rel_file if not parsed_u.path else resolve_internal_path(root, rel_file, parsed_u.path)
+            if not os.path.isfile(os.path.join(root, target_rel)):
+                collector.add(
+                    "BROKEN_INTERNAL_LINK",
+                    f"{rel_file}:{ln}",
+                    f"Internal link '{href}' resolves to missing file '{target_rel}'",
+                    f"Update href='{href}' in {rel_file}:{ln} to a valid internal route.",
+                )
+                continue
+            if parsed_u.fragment:
+                target_entry = parsed_pages.get(target_rel)
+                if not target_entry or parsed_u.fragment not in target_entry[2].ids:
+                    collector.add(
+                        "BROKEN_ANCHOR_FRAGMENT",
+                        f"{rel_file}:{ln}",
+                        f"Anchor '#{parsed_u.fragment}' not found in '{target_rel}'",
+                        f"Add id=\"{parsed_u.fragment}\" to '{target_rel}' or fix href='{href}' in {rel_file}:{ln}.",
+                    )
+
+    # Validate CSS syntax, url() assets, unused class drift, and WOFF2 binary headers
+    css_path = os.path.join(root, "styles.css")
+    checked_fonts = 0
+    if not os.path.isfile(css_path):
+        collector.add("MISSING_CSS", "styles.css", "styles.css not found", "Restore styles.css at repository root.")
+    else:
+        css_raw = open(css_path, encoding="utf-8").read()
+        css_nc = re.sub(r"/\*.*?\*/", "", css_raw, flags=re.S)
+        if css_nc.count("{") != css_nc.count("}"):
+            collector.add(
+                "CSS_BRACE_MISMATCH",
+                "styles.css",
+                f"Unbalanced CSS braces: {{={css_nc.count('{')} vs }}={css_nc.count('}')}",
+                "Fix unclosed CSS rule block in styles.css.",
+            )
+        for u_match in re.finditer(r"url\((['\"]?)([^'\")]+)\1\)", css_nc):
+            u_val = u_match.group(2).strip()
+            if u_val.startswith(("http://", "https://", "//", "data:")):
+                collector.add(
+                    "CSS_EXTERNAL_URL",
+                    "styles.css",
+                    f"External or data URL '{u_val}' in styles.css is prohibited",
+                    "Self-host all fonts and assets under /fonts/ or repository root.",
+                )
+            else:
+                asset_rel = u_val.lstrip("/")
+                asset_full = os.path.join(root, asset_rel)
+                if not os.path.isfile(asset_full):
+                    collector.add(
+                        "CSS_MISSING_ASSET",
+                        "styles.css",
+                        f"Referenced CSS asset '{u_val}' is missing",
+                        f"Restore '{asset_rel}' or update url('{u_val}') in styles.css.",
+                    )
+        css_classes = {
+            c for c in re.findall(r"\.([a-zA-Z_-][a-zA-Z0-9_-]*)", css_nc)
+            if c != "woff2"
+        }
+        unused_css = sorted(css_classes - all_html_classes)
+        if unused_css:
+            collector.add(
+                "UNUSED_CSS_CLASSES",
+                "styles.css",
+                f"Unused CSS class selectors detected: {', '.join('.' + c for c in unused_css)}",
+                f"Remove unused class rules ({', '.join('.' + c for c in unused_css)}) from styles.css.",
+            )
+
+    for wf in sorted(glob.glob(os.path.join(root, "fonts", "*.woff2"))):
+        checked_fonts += 1
+        magic = open(wf, "rb").read(4)
+        if magic != b"wOF2":
+            rel_wf = os.path.relpath(wf, root)
+            collector.add("INVALID_WOFF2", rel_wf, f"Invalid WOFF2 magic header {magic!r}", f"Regenerate valid WOFF2 file for {rel_wf}.")
+
+    # Validate _headers, robots.txt, and sitemap.xml
+    sec_headers = parse_headers_file(root)
+    for h_name in REQUIRED_SECURITY_HEADERS:
+        if h_name not in sec_headers:
+            collector.add(
+                "MISSING_SECURITY_HEADER_RULE",
+                "_headers",
+                f"Security header '{h_name}' missing under /* in _headers",
+                f"Add '  {h_name}: <policy>' under '/*' in _headers.",
+            )
+
+    robots_path = os.path.join(root, "robots.txt")
+    if not os.path.isfile(robots_path) or f"Sitemap: {CANONICAL_ORIGIN}/sitemap.xml" not in open(robots_path, encoding="utf-8").read():
+        collector.add(
+            "ROBOTS_SITEMAP_REF",
+            "robots.txt",
+            f"robots.txt must declare 'Sitemap: {CANONICAL_ORIGIN}/sitemap.xml'",
+            f"Add 'Sitemap: {CANONICAL_ORIGIN}/sitemap.xml' to robots.txt.",
+        )
+
+    sitemap_path = os.path.join(root, "sitemap.xml")
+    if not os.path.isfile(sitemap_path):
+        collector.add("MISSING_SITEMAP", "sitemap.xml", "Missing sitemap.xml", "Create sitemap.xml listing all 5 canonical URLs.")
+    else:
+        try:
+            tree = ET.parse(sitemap_path)
+            ns = {"sm": "http://www.sitemaps.org/schemas/sitemap/0.9"}
+            found_locs = {}
+            for url_el in tree.getroot().findall("sm:url", ns):
+                loc = (url_el.findtext("sm:loc", default="", namespaces=ns)).strip()
+                lastmod = (url_el.findtext("sm:lastmod", default="", namespaces=ns)).strip()
+                found_locs[loc] = lastmod
+                if not re.match(r"^\d{4}-\d{2}-\d{2}$", lastmod):
+                    collector.add(
+                        "SITEMAP_LASTMOD_FORMAT",
+                        "sitemap.xml",
+                        f"Invalid <lastmod> '{lastmod}' for '{loc}'",
+                        "Use YYYY-MM-DD ISO date format in sitemap.xml <lastmod>.",
+                    )
+            expected_locs = {f"{CANONICAL_ORIGIN}{r}" for r in REQUIRED_ROUTES}
+            if set(found_locs.keys()) != expected_locs:
+                collector.add(
+                    "SITEMAP_ROUTE_MISMATCH",
+                    "sitemap.xml",
+                    f"Sitemap URLs {sorted(found_locs)} do not match required routes {sorted(expected_locs)}",
+                    "Synchronize <loc> entries in sitemap.xml with all 5 canonical HTML routes.",
+                )
+        except ET.ParseError as exc:
+            collector.add("SITEMAP_XML_INVALID", "sitemap.xml", f"XML parse error: {exc}", "Fix XML syntax in sitemap.xml.")
+
+    print(
+        f"[2/3] Build, Link & Metadata Gate: validated {len(parsed_pages)} HTML pages, "
+        f"{checked_links} links/anchors, {checked_fonts} WOFF2 fonts, sitemap.xml & _headers"
+    )
+
+
+def make_http_handler(root, security_headers):
+    mime_overrides = {
+        ".html": "text/html; charset=utf-8",
+        ".css": "text/css; charset=utf-8",
+        ".svg": "image/svg+xml",
+        ".woff2": "font/woff2",
+        ".xml": "application/xml; charset=utf-8",
+        ".txt": "text/plain; charset=utf-8",
+    }
+
+    class VerifiedStaticHandler(SimpleHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, directory=os.path.abspath(root), **kwargs)
+
+        def guess_type(self, path):
+            _, ext = os.path.splitext(path)
+            if ext.lower() in mime_overrides:
+                return mime_overrides[ext.lower()]
+            return super().guess_type(path)
+
+        def end_headers(self):
+            for hk, hv in security_headers.items():
+                self.send_header(hk, hv)
+            super().end_headers()
+
+        def log_message(self, fmt, *args):
+            pass
+
+    return VerifiedStaticHandler
+
+
+def stage_3_ephemeral_http_probe(root, collector):
+    sec_headers = parse_headers_file(root)
+    loopback_addr = socket.inet_ntoa(struct.pack("!I", socket.INADDR_LOOPBACK))
+    handler_cls = make_http_handler(root, sec_headers)
+    server = ThreadingHTTPServer((loopback_addr, 0), handler_cls)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+
+    probes = [
+        ("/", "text/html; charset=utf-8", b"<title>Oslo Tech Pty Ltd"),
+        ("/trust/", "text/html; charset=utf-8", b"<title>Trust &amp; Compute Governance | Oslo Tech Pty Ltd</title>"),
+        ("/privacy/", "text/html; charset=utf-8", b"<title>Privacy Policy | Oslo Tech Pty Ltd</title>"),
+        ("/data-deletion/", "text/html; charset=utf-8", b"<title>Account &amp; Data Deletion Request | Oslo Tech Pty Ltd</title>"),
+        ("/terms/", "text/html; charset=utf-8", b"<title>Terms of Service | Oslo Tech Pty Ltd</title>"),
+        ("/styles.css", "text/css; charset=utf-8", b"--paper: #faf9f5;"),
+        ("/favicon.svg", "image/svg+xml", b"<svg"),
+        ("/robots.txt", "text/plain; charset=utf-8", b"Sitemap: https://oslo-tech.com/sitemap.xml"),
+        ("/sitemap.xml", "application/xml; charset=utf-8", b"<urlset"),
+        ("/fonts/newsreader-roman.woff2", "font/woff2", b"wOF2"),
+        ("/fonts/newsreader-italic.woff2", "font/woff2", b"wOF2"),
+        ("/fonts/plus-jakarta-sans.woff2", "font/woff2", b"wOF2"),
+        ("/fonts/jetbrains-mono.woff2", "font/woff2", b"wOF2"),
+    ]
+
+    verified_count = 0
+    total_bytes = 0
+    try:
+        conn = http.client.HTTPConnection(loopback_addr, port, timeout=5)
+        for path, expected_ct, expected_sig in probes:
+            conn.request("GET", path)
+            resp = conn.getresponse()
+            body = resp.read()
+            headers = {k.lower(): v for k, v in resp.getheaders()}
+            if resp.status != 200:
+                collector.add(
+                    "HTTP_STATUS_NOT_200",
+                    path,
+                    f"Expected HTTP 200 OK, got {resp.status}",
+                    f"Verify '{path}' maps to a readable static file in repository root.",
+                )
+                continue
+            ct = headers.get("content-type", "")
+            if ct != expected_ct:
+                collector.add(
+                    "HTTP_CONTENT_TYPE",
+                    path,
+                    f"Expected Content-Type '{expected_ct}', got '{ct}'",
+                    f"Check file extension and MIME configuration for '{path}'.",
+                )
+            if expected_sig not in body:
+                collector.add(
+                    "HTTP_BODY_SIGNATURE",
+                    path,
+                    f"Expected payload signature {expected_sig!r} missing from HTTP response",
+                    f"Inspect '{path}' content integrity.",
+                )
+            for req_h in REQUIRED_SECURITY_HEADERS:
+                if req_h.lower() not in headers:
+                    collector.add(
+                        "HTTP_SECURITY_HEADER_MISSING",
+                        path,
+                        f"Missing HTTP response security header '{req_h}'",
+                        f"Declare '{req_h}' under /* in _headers.",
+                    )
+            if headers.get("x-content-type-options") != "nosniff":
+                collector.add(
+                    "HTTP_NOSNIFF_HEADER",
+                    path,
+                    "X-Content-Type-Options must equal 'nosniff'",
+                    "Set 'X-Content-Type-Options: nosniff' under /* in _headers.",
+                )
+            verified_count += 1
+            total_bytes += len(body)
+
+        # Negative probe: missing route must return 404
+        conn.request("GET", "/__nonexistent_probe__")
+        resp404 = conn.getresponse()
+        resp404.read()
+        if resp404.status != 404:
+            collector.add("HTTP_404_PROBE", "/__nonexistent_probe__", f"Expected 404, got {resp404.status}", "Check static routing fallback.")
+        conn.close()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
+
+    # Confirm temporary socket is closed
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    sock.settimeout(0.5)
+    closed_cleanly = sock.connect_ex((loopback_addr, port)) != 0
+    sock.close()
+    if not closed_cleanly:
+        collector.add(
+            "HTTP_TEARDOWN_LEAK",
+            f"port:{port}",
+            "Ephemeral preview port remained open after shutdown",
+            "Ensure preview server closes socket cleanly.",
+        )
+
+    print(
+        f"[3/3] Ephemeral HTTP E2E Probe: {verified_count}/{len(probes)} endpoints returned 200 OK "
+        f"({total_bytes} B verified, security headers + 404 check passed, port {port} closed)"
+    )
+
+
+def run_self_test():
+    """Falsifiability unit check confirming leak detectors catch synthetic violations."""
+    samples = [
+        ("index.html", "/" + "Users/" + "alice/secret", "NO_LOCAL_HOME_PATH"),
+        ("index.html", "http://" + "192.168." + "1.5:8080", "NO_INTERNAL_IP_OR_TAILNET"),
+        ("index.html", "http://" + "100.90." + "12.4/", "NO_INTERNAL_IP_OR_TAILNET"),
+        ("index.html", "api_key = 'sk_" + "live_" + ("a1b2" * 6) + "'", "NO_PRIVATE_KEY_OR_TOKEN"),
+        ("index.html", "Contact dev@" + "internal.local", "EMAIL_WHITELIST_VIOLATION"),
+        ("index.html", "<p>\u6d4b\u8bd5</p>", "PUBLIC_WEB_ENGLISH_ONLY"),
+        ("index.html", "<!-- " + "TODO" + ": remove -->", "NO_DEBUG_RESIDUE"),
+    ]
+    for path, payload, expected_code in samples:
+        c = FailureCollector()
+        scan_text_for_leaks(path, payload, c)
+        codes = {item[0] for item in c.failures}
+        if expected_code not in codes:
+            print(f"[SELF-TEST FAIL] Expected {expected_code} for sample on {path}, got {codes}", file=sys.stderr)
+            return 1
+    print(f"[SELF-TEST PASS] All {len(samples)} synthetic leak/compliance detectors triggered with remediation hints.")
+    return 0
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Oslo Tech website compliance and E2E verification suite.")
+    ap.add_argument("--self-test", action="store_true", help="Run synthetic negative tests against leak detectors.")
+    args = ap.parse_args()
+
+    if args.self_test:
+        return run_self_test()
+
+    root = os.path.dirname(os.path.abspath(__file__))
+    collector = FailureCollector()
+    files = list_candidate_files(root)
+
+    stage_1_static_compliance(root, files, collector)
+    stage_2_build_and_metadata(root, collector)
+    stage_3_ephemeral_http_probe(root, collector)
+
+    if not collector.ok:
+        print(f"\nVERIFY FAILED: {len(collector.failures)} issue(s) detected:", file=sys.stderr)
+        for code, loc, msg, fix in collector.failures:
+            print(f"  [FAIL] {code} ({loc}): {msg}\n    Fix: {fix}", file=sys.stderr)
+        return 1
+
+    print("VERIFY RESULT: PASS (0 leaks, 0 broken links/anchors, all HTTP endpoints & headers verified)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
