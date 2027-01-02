@@ -55,7 +55,7 @@
         <article class="legal-prose">
           <h2>1. First-Party Compute Usage Policy</h2>
           <p>
-            <strong>Oslo Tech Pty Ltd</strong> operates proprietary small-model cloud inference services alongside enterprise AI workflow systems and consumer software products. All cloud and bare-metal GPU compute capacity leased or procured by Oslo Tech is dedicated strictly to our own model research, fine-tuning, evaluation, and production inference workloads. Our in-house multi-cloud inference scheduler dynamically dispatches Oslo Tech&rsquo;s own serving workloads across dedicated and interruptible (spot) GPU pools, and never operates as a third-party GPU brokerage or resale marketplace.
+            <strong>Oslo Tech Pty Ltd</strong> operates proprietary small-model cloud inference services alongside enterprise AI workflow systems and consumer software products. All cloud and bare-metal GPU compute capacity leased or procured by Oslo Tech is dedicated strictly to our own model research, fine-tuning, evaluation, and production inference workloads. All provisioned clusters are operated directly by Oslo Tech&rsquo;s engineering team for our own production applications and internal R&amp;D, and never as a third-party GPU brokerage or resale marketplace.
           </p>
           <div class="callout">
             <p>
@@ -86,11 +86,11 @@
 
           <h2>4. Vendor &amp; Infrastructure Procurement</h2>
           <p>
-            Oslo Tech Pty Ltd designs production serving capacity for multi-cloud resilience and follows a pragmatic <strong>hybrid dedicated + interruptible (spot)</strong> and <strong>technical acceptance before scale-out</strong> procurement model:
+            Oslo Tech Pty Ltd follows a pragmatic <strong>enterprise direct onboarding</strong> and <strong>technical acceptance before scale-out</strong> procurement model with cloud and data-centre infrastructure partners:
           </p>
           <ul>
-            <li><strong>Hybrid Dedicated &amp; Spot Capacity Absorption:</strong> Our in-house scheduler dynamically dispatches first-party small-model inference across both dedicated baseline clusters and interruptible (spot or preemptible) GPU pools, allowing us to absorb off-peak and regional capacity reliably while preserving production SLAs.</li>
-            <li><strong>Technical Acceptance Before Scale-Out:</strong> Initial cluster onboarding validates interconnect throughput, memory-bandwidth behaviour, container orchestration stability, and graceful preemption recovery under representative proprietary model workloads.</li>
+            <li><strong>Direct Enterprise Onboarding &amp; Elastic Capacity:</strong> We onboard directly as a verified corporate customer (with upfront KYC and prepaid or contract-aligned billing) to provision GPU clusters for both baseline inference traffic and elastic production growth.</li>
+            <li><strong>Technical Acceptance Before Scale-Out:</strong> Initial cluster onboarding validates interconnect throughput, memory-bandwidth behaviour, containerized runtime stability, and end-to-end serving latency under representative proprietary model workloads.</li>
             <li><strong>Phased Capacity Expansion:</strong> Starting from validated production baselines, dedicated capacity scales modularly across Kubernetes or bare-metal clusters in step with confirmed enterprise workload growth.</li>
             <li><strong>Direct Corporate Verification:</strong> Corporate verification documents (ASIC entity extract, ABN registration, and Australian registered office records) are available directly to cloud and data-centre vendor onboarding teams upon request.</li>
           </ul>
