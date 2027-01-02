@@ -11,8 +11,9 @@
 
 ## 站点结构与设计体系
 
-- **四页合规门户**：
-  - `/`（`index.html`）：企业首页，展示应用 AI 产品（`Cleanista` / `cleanista.org` 与跨境 AI 工作流管线）、研发方向、工程服务与西澳公司主体台账。
+- **五页合规门户**：
+  - `/`（`index.html`）：企业首页，展示自研小模型云推理平台与多云 Spot/专享调度能力、企业 AI 系统、`Cleanista`、研发方向、工程实践与西澳公司主体台账。
+  - `/trust/`（`trust/index.html`）：基础设施、安全与算力治理披露页（第一方自用承诺、严禁转租转卖、出口合规与供应商采购核验）。
   - `/privacy/`（`privacy/index.html`）：遵循澳大利亚 *Privacy Act 1988 (Cth)*、APPs 与 Google Play 政策的隐私政策。
   - `/data-deletion/`（`data-deletion/index.html`）：Google Play Console 要求的账号与数据删除指引。
   - `/terms/`（`terms/index.html`）：适用西澳大利亚州法律与澳大利亚消费者法（ACL）的服务条款。

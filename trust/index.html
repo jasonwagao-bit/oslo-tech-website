@@ -29,6 +29,7 @@
         <a href="/trust/" aria-current="page">Trust</a>
         <a href="/#company">Company</a>
         <a href="/privacy/">Privacy</a>
+        <a href="/data-deletion/">Data Deletion</a>
         <a href="/terms/">Terms</a>
       </nav>
     </div>
@@ -43,7 +44,7 @@
         </p>
         <div class="legal-meta">
           <span class="mono">ACN 641 506 087 &middot; ABN 18 641 506 087</span>
-          <span>Updated: 2 January 2027</span>
+          <span>Updated: 3 January 2027</span>
           <span>Jurisdiction: Western Australia, Australia</span>
         </div>
       </div>
@@ -54,7 +55,7 @@
         <article class="legal-prose">
           <h2>1. First-Party Compute Usage Policy</h2>
           <p>
-            <strong>Oslo Tech Pty Ltd</strong> operates proprietary small-model cloud inference services alongside enterprise AI workflow systems and consumer software products. All cloud and bare-metal GPU compute capacity leased or procured by Oslo Tech is dedicated strictly to our own model research, fine-tuning, evaluation, and production inference workloads.
+            <strong>Oslo Tech Pty Ltd</strong> operates proprietary small-model cloud inference services alongside enterprise AI workflow systems and consumer software products. All cloud and bare-metal GPU compute capacity leased or procured by Oslo Tech is dedicated strictly to our own model research, fine-tuning, evaluation, and production inference workloads. Our in-house multi-cloud inference scheduler dynamically dispatches Oslo Tech&rsquo;s own serving workloads across dedicated and interruptible (spot) GPU pools, and never operates as a third-party GPU brokerage or resale marketplace.
           </p>
           <div class="callout">
             <p>
@@ -85,12 +86,13 @@
 
           <h2>4. Vendor &amp; Infrastructure Procurement</h2>
           <p>
-            Oslo Tech Pty Ltd designs production serving capacity for multi-cloud resilience and follows a pragmatic <strong>technical acceptance before scale-out</strong> procurement process:
+            Oslo Tech Pty Ltd designs production serving capacity for multi-cloud resilience and follows a pragmatic <strong>hybrid dedicated + interruptible (spot)</strong> and <strong>technical acceptance before scale-out</strong> procurement model:
           </p>
           <ul>
-            <li>Initial cluster onboarding validates interconnect throughput, memory-bandwidth behaviour, container orchestration stability, and latency under representative proprietary model workloads.</li>
-            <li>Following technical validation, capacity expands into structured multi-region failover and long-term dedicated capacity commitments.</li>
-            <li>Corporate verification documents (ASIC entity extract, ABN registration, and Australian registered office records) are available directly to cloud and data-centre vendor onboarding teams upon request.</li>
+            <li><strong>Hybrid Dedicated &amp; Spot Capacity Absorption:</strong> Our in-house scheduler dynamically dispatches first-party small-model inference across both dedicated baseline clusters and interruptible (spot or preemptible) GPU pools, allowing us to absorb off-peak and regional capacity reliably while preserving production SLAs.</li>
+            <li><strong>Technical Acceptance Before Scale-Out:</strong> Initial cluster onboarding validates interconnect throughput, memory-bandwidth behaviour, container orchestration stability, and graceful preemption recovery under representative proprietary model workloads.</li>
+            <li><strong>Phased Capacity Expansion:</strong> Starting from validated production baselines, dedicated capacity scales modularly across Kubernetes or bare-metal clusters in step with confirmed enterprise workload growth.</li>
+            <li><strong>Direct Corporate Verification:</strong> Corporate verification documents (ASIC entity extract, ABN registration, and Australian registered office records) are available directly to cloud and data-centre vendor onboarding teams upon request.</li>
           </ul>
 
           <h2>5. Corporate Entity &amp; Verification Contacts</h2>
